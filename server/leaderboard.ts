@@ -10,7 +10,8 @@ import type { D1Database } from './types.ts';
 import { fail, json } from './util.ts';
 import { idParam } from './validate.ts';
 
-const REFRESH_GAP = 60_000;
+/** Minimum time between two leaderboard loads of one account: students 60 s, teachers 10 s, the superadmin none. */
+export const BOARD_GAP: Record<string, number> = { student: 60_000, teacher: 10_000, superadmin: 0 };
 
 /** SQL condition for a leaderboard candidate (everything except the period and the exact ID-set check). */
 export const CANDIDATE_SQL = `a.mode = 'assessment' AND a.status = 'finished' AND a.time_limit_min IS NULL AND a.restricted = 0 AND a.is_full = 1
@@ -65,17 +66,18 @@ function topicParam(q: URLSearchParams | Record<string, unknown>, key = 'topicId
   return v;
 }
 
-/** GET /api/leaderboard — one successful request per account per 60 s (all tabs and devices). */
+/** GET /api/leaderboard — one successful request per account per BOARD_GAP (all tabs and devices). */
 export async function leaderboard(ctx: Ctx, s: Session, q: URLSearchParams) {
   const topicId = topicParam(q);
   const teacherId = s.user.role === 'student' ? s.user.teacher_id! : await teacherScope(ctx, s, q.get('teacherId'));
+  const gap = BOARD_GAP[s.user.role] ?? 60_000;
   const u = await ctx.db.prepare('SELECT last_leaderboard_at FROM users WHERE id = ?').bind(s.user.id).first<{ last_leaderboard_at: number | null }>();
-  const wait = u?.last_leaderboard_at ? u.last_leaderboard_at + REFRESH_GAP - ctx.now : 0;
+  const wait = gap > 0 && u?.last_leaderboard_at ? u.last_leaderboard_at + gap - ctx.now : 0;
   if (wait > 0) fail(429, 'rate_limited', { retryAfterSeconds: Math.ceil(wait / 1000) });
   await ctx.db.prepare('UPDATE users SET last_leaderboard_at = ? WHERE id = ?').bind(ctx.now, s.user.id).run();
   const from = await periodStart(ctx.db, teacherId, topicId);
   const rows = rank(await eligibleRows(ctx.db, teacherId, topicId, from, null));
-  return json({ generatedAt: ctx.now, periodStart: from || null, rows, myStudentId: s.user.role === 'student' ? s.user.id : null, nextRefreshAt: ctx.now + REFRESH_GAP });
+  return json({ generatedAt: ctx.now, periodStart: from || null, rows, myStudentId: s.user.role === 'student' ? s.user.id : null, nextRefreshAt: ctx.now + gap });
 }
 
 /** GET /api/record — the student's own current best (same eligible set), or null. */

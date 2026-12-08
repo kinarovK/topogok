@@ -1,7 +1,8 @@
-// Teacher results (F3): per-student summary and the list of rounds. One request per refresh, at most every 10 s.
+// Teacher results (F3): per-student summary and the list of rounds. One request per refresh, at most every 10 s (no limit for the superadmin).
 import { TopicOptions } from '../../components/TopicOptions.tsx';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiFailure, type ClassItem, type Report, type ReportAttempt, type ReportFilters, type ReportSummary, type Student } from '../../account/api.ts';
+import { useAccount } from '../../account/account.tsx';
 import { useSettings } from '../../app/settings.tsx';
 import { Button } from '../../components/ui.tsx';
 import { TOPICS } from '../../data/topicRegistry.ts';
@@ -10,12 +11,12 @@ import { formatPercent } from '../../i18n/translator.ts';
 import { Field, TextInput, formatDate, useAction, useErrorText } from './common.tsx';
 import s from './account.module.css';
 
-const REFRESH_GAP = 10_000;
 const dayStart = (v: string) => (v ? new Date(`${v}T00:00:00`).getTime() : null);
 
 export function ResultsPanel({ scope }: { scope: string | null }) {
   const { t, locale } = useSettings();
   const errorText = useErrorText();
+  const refreshGap = useAccount().me?.role === 'superadmin' ? 0 : 10_000;
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [f, setF] = useState({ classId: '', studentId: '', topicId: '', mode: '', status: '', from: '', to: '' });
@@ -37,8 +38,8 @@ export function ResultsPanel({ scope }: { scope: string | null }) {
   }), [scope, f]);
 
   const refresh = useCallback(() => {
-    setBusy(true); setError(null); setCooldown(true);
-    window.setTimeout(() => setCooldown(false), REFRESH_GAP);
+    setBusy(true); setError(null);
+    if (refreshGap > 0) { setCooldown(true); window.setTimeout(() => setCooldown(false), refreshGap); }
     api.report(filters()).then(
       (r) => { setReport(r); setBusy(false); },
       (e: unknown) => {
@@ -46,7 +47,7 @@ export function ResultsPanel({ scope }: { scope: string | null }) {
         setError(e instanceof ApiFailure && e.code === 'rate_limited' ? t('report.wait', { seconds: e.retryAfterSeconds ?? 10 }) : errorText(e));
       },
     );
-  }, [filters, t, errorText]);
+  }, [filters, t, errorText, refreshGap]);
 
   // First load when the tab opens; later loads only on the Refresh button (keeps requests low).
   useEffect(() => { void Promise.resolve().then(refresh); }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps

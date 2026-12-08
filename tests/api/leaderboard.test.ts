@@ -115,3 +115,31 @@ test('F5-04/F5-07: own teacher’s circle only; 60 s limit per account across se
   assert.equal((await A.call('POST', '/api/leaderboard/periods', { topicId: topic.id, confirm: true, teacherId: 'x' })).status, 200, 'teacher scope comes from the session');
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM lb_periods WHERE teacher_id = (SELECT id FROM users WHERE login = ?)').get('tanar.a')!['n'], 1);
 });
+
+test('refresh limits by role: students 60 s, teachers 10 s, the superadmin none', async () => {
+  const { clock, admin, A, tA, studentA } = await seed();
+  const get = (b: Browser, extra = '') => b.call('GET', `/api/leaderboard?topicId=${topic.id}${extra}`);
+
+  const s1 = await get(studentA);
+  assert.equal(s1.status, 200);
+  assert.equal((s1.data['nextRefreshAt'] as number) - (s1.data['generatedAt'] as number), 60_000);
+  clock.now += 59_000;
+  assert.equal((await get(studentA)).status, 429, 'student within 60 s');
+  clock.now += 1_001;
+  assert.equal((await get(studentA)).status, 200);
+
+  const t1 = await get(A);
+  assert.equal((t1.data['nextRefreshAt'] as number) - (t1.data['generatedAt'] as number), 10_000);
+  assert.equal((await get(A)).status, 429, 'teacher within 10 s');
+  clock.now += 10_001;
+  assert.equal((await get(A)).status, 200);
+
+  for (let i = 0; i < 3; i++) {
+    const r = await get(admin, `&teacherId=${tA.id}`);
+    assert.equal(r.status, 200, 'superadmin is never limited');
+    assert.equal(r.data['nextRefreshAt'], r.data['generatedAt']);
+  }
+  for (let i = 0; i < 3; i++) assert.equal((await admin.call('GET', `/api/report?teacherId=${tA.id}`)).status, 200, 'superadmin report is never limited');
+  assert.equal((await A.call('GET', '/api/report')).status, 200);
+  assert.equal((await A.call('GET', '/api/report')).status, 429, 'teacher report keeps its 10 s limit');
+});

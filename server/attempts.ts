@@ -206,11 +206,11 @@ export async function finishAttempt(ctx: Ctx, s: Session, id: string, body: Reco
 }
 
 // ---------------------------------------------------------------- teacher report
-/** GET /api/report — summary per student and one page of attempts, filtered. 10 s limit per session (F3-09). */
+/** GET /api/report — summary per student and one page of attempts, filtered. 10 s limit per teacher session (F3-09), none for the superadmin. */
 export async function report(ctx: Ctx, s: Session, q: URLSearchParams) {
   const scope = await teacherScope(ctx, s, q.get('teacherId'));
   const cursor = q.get('before');
-  if (!cursor) {
+  if (!cursor && s.user.role !== 'superadmin') {
     const row = await ctx.db.prepare('SELECT last_report_at FROM sessions WHERE id = ?').bind(s.id).first<{ last_report_at: number | null }>();
     const wait = row?.last_report_at ? row.last_report_at + REPORT_INTERVAL - ctx.now : 0;
     if (wait > 0) fail(429, 'rate_limited', { retryAfterSeconds: Math.ceil(wait / 1000) });

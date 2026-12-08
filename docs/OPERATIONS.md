@@ -112,7 +112,7 @@ Részletes terv: [F2_DESIGN](project/tasks/0003_ONLINE_PLATFORM/phases/F2_DESIGN
 ## Toplista és rekord (F5)
 
 - Migráció: `0004_leaderboard.sql`. A smoke `schema=4`-et vár.
-- A toplista fiókonként percenként egyszer kérhető le (`users.last_leaderboard_at`). A rekord a téma oldalán 1 olvasás.
+- A toplista fiókonként diáknak 60, tanárnak 10 másodpercenként kérhető le, a superadminnak korlát nélkül (`users.last_leaderboard_at`); a tanári eredménylista 10 másodpercenként, a superadminnak korlát nélkül. A rekord a téma oldalán 1 olvasás.
 - Hogy egy kör toplistás-e, azt a szerver a lekérdezéskor dönti el. Törlés, kizárás, archiválás vagy új időszak után nincs mit újraszámolni.
 
 ## Tanári elemkészletek (F4)
