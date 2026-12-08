@@ -32,7 +32,8 @@ export type ReportAttempt = {
   integrity: { hiddenCount: number; hiddenMs: number; blurCount: number; blurMs: number; offlineCount: number; offlineMs: number; log: IntegrityLog | null } | null;
 };
 export type BoardRow = { rank: number; studentId: string; fullName: string; correct: number; total: number; percent: number; durationMs: number };
-export type Board = { generatedAt: number; periodStart: number | null; rows: BoardRow[]; myStudentId: string | null };
+/** `nextRefreshAt` (server clock): students wait 60 s, teachers 10 s, the superadmin not at all. */
+export type Board = { generatedAt: number; periodStart: number | null; rows: BoardRow[]; myStudentId: string | null; nextRefreshAt: number };
 export type PersonalRecord = { correct: number; total: number; percent: number; durationMs: number };
 
 export type Report = { generatedAt: number; summary: ReportSummary[] | null; attempts: ReportAttempt[]; nextBefore: number | null };

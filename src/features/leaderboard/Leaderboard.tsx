@@ -1,5 +1,5 @@
 // F5: the full-map leaderboard of one teacher's circle. Loaded once when opened; further loads only by the
-// Refresh button, which the server allows once a minute per account.
+// Refresh button, which the server limits per account (students 60 s, teachers 10 s, the superadmin none).
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiFailure, type Board } from '../../account/api.ts';
 import { useSettings } from '../../app/settings.tsx';
@@ -21,7 +21,7 @@ export function Leaderboard({ topicId, teacherId }: { topicId: string; teacherId
   const load = useCallback(() => {
     setBusy(true); setError(null);
     api.leaderboard(topicId, teacherId).then(
-      (b) => { setBoard(b); setBusy(false); setReadyAt(Date.now() + 60_000); setNow(Date.now()); },
+      (b) => { setBoard(b); setBusy(false); setReadyAt(Date.now() + Math.max(0, b.nextRefreshAt - b.generatedAt)); setNow(Date.now()); },
       (e: unknown) => {
         setBusy(false);
         if (e instanceof ApiFailure && e.code === 'rate_limited') {
@@ -33,7 +33,7 @@ export function Leaderboard({ topicId, teacherId }: { topicId: string; teacherId
     );
   }, [topicId, teacherId, t, errorText]);
 
-  // Exactly one automatic load per opened topic: every request counts against the server's 60 s limit.
+  // Exactly one automatic load per opened topic: every request counts against the server's limit.
   useEffect(() => { void Promise.resolve().then(load); }, [topicId, teacherId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Countdown on the button only (no automatic reload).
   useEffect(() => {
